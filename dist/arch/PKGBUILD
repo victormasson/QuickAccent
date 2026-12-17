@@ -4,7 +4,7 @@
 #   gh attestation verify quickaccent-linux-x86_64.tar.gz --repo victormasson/QuickAccent
 pkgname=quickaccent-bin
 _pkgname=quickaccent
-pkgver=1.4.0
+pkgver=1.5.0
 pkgrel=1
 pkgdesc="Accent character picker: hold a letter, press Space, pick an accent (evdev grab + uinput injection)"
 arch=('x86_64')
@@ -17,7 +17,7 @@ conflicts=("$_pkgname")
 install="$_pkgname.install"
 source=("$_pkgname-$pkgver.tar.gz::$url/releases/download/v$pkgver/quickaccent-linux-x86_64.tar.gz")
 # Refresh after tagging: `updpkgsums` (pacman-contrib). Must match SHA256SUMS on the release.
-sha256sums=('92517cd29f0f6160748ea43802c8310688d0332ef1493eb8d3c63f063eeb6cde')
+sha256sums=('UPDATE-WITH-updpkgsums-AFTER-TAGGING')
 
 package() {
   cd "$srcdir/quickaccent-linux-x86_64"
