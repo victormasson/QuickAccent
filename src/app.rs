@@ -2,10 +2,11 @@ use iced::futures::SinkExt;
 use iced::widget::{checkbox, column, container, pick_list, row, scrollable, slider, text};
 use iced::widget::{column as column_of, row as row_of};
 
-use crate::config::{ActivationKey, ThemeChoice};
+use crate::config::{ActivationKey, NeonChoice, StyleChoice, ThemeChoice};
 use iced::window;
 use iced::{Color, Element, Length, Subscription, Task, Theme};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
 use crate::state_machine::GrabEvent;
@@ -314,6 +315,9 @@ mod tests {
             theme_dark: ThemeChoice::Dark,
             overlay_scale: 1.0,
             dark: true,
+            style_choice: cfg.style_parsed(),
+            neon: cfg.neon_parsed(),
+            overlay_opened: Instant::now(),
             hold_delay_ms: cfg.hold_delay_ms,
             input_time_ms: cfg.input_time_ms,
             activation_key: cfg.activation_key_parsed(),
@@ -574,6 +578,8 @@ pub enum Message {
     /// Palettes used while `SetTheme(System)` (light / dark desktop).
     SetThemeLight(ThemeChoice),
     SetThemeDark(ThemeChoice),
+    SetStyle(StyleChoice),
+    SetNeon(NeonChoice),
     SetHoldDelay(f32),
     SetInputTime(f32),
     SetActivationKey(ActivationKey),
@@ -582,7 +588,6 @@ pub enum Message {
     SetChipRadius(f32),
     SetItemsPerPage(f32),
     SetShowUnicodeDescription(bool),
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Noop,
 }
 
@@ -608,6 +613,10 @@ pub struct App {
     /// Resolved appearance for the open windows (macOS glass adapts to what is
     /// behind it; our text has to follow).
     dark: bool,
+    style_choice: StyleChoice,
+    neon: NeonChoice,
+    /// When the picker opened: the neon animation's clock.
+    overlay_opened: Instant,
     hold_delay_ms: u64,
     input_time_ms: u64,
     activation_key: ActivationKey,
@@ -668,6 +677,8 @@ impl App {
         let theme_light = cfg.theme_light_parsed();
         let theme_dark = cfg.theme_dark_parsed();
         let activation_key = cfg.activation_key_parsed();
+        let style_choice = cfg.style_parsed();
+        let neon = cfg.neon_parsed();
         (
             App {
                 items_per_page,
@@ -684,6 +695,9 @@ impl App {
                 theme_light,
                 theme_dark,
                 dark: resolve_dark(theme_choice, theme_light, theme_dark),
+                style_choice,
+                neon,
+                overlay_opened: Instant::now(),
                 hold_delay_ms: cfg.hold_delay_ms,
                 input_time_ms: cfg.input_time_ms,
                 activation_key,
@@ -726,6 +740,12 @@ impl App {
         Task::none()
     }
 
+    /// shortcut: the settings window stays solid on macOS, until its title bar
+    /// has been checked over a glass backdrop on a Mac.
+    fn settings_glass(&self) -> bool {
+        self.style_choice == StyleChoice::Glass && !cfg!(target_os = "macos")
+    }
+
     /// Re-read appearance from config (it may have been edited by hand) and
     /// resolve it for the windows about to open.
     fn refresh_from_config(&mut self) {
@@ -734,6 +754,8 @@ impl App {
         self.theme_light = cfg.theme_light_parsed();
         self.theme_dark = cfg.theme_dark_parsed();
         self.dark = self.resolve_dark();
+        self.style_choice = cfg.style_parsed();
+        self.neon = cfg.neon_parsed();
         self.hold_delay_ms = cfg.hold_delay_ms;
         self.input_time_ms = cfg.input_time_ms;
         self.activation_key = cfg.activation_key_parsed();
@@ -754,6 +776,7 @@ impl App {
                     set_overlay_anchor(crate::macos::focused_window_rect());
                     self.refresh_from_config();
                     self.grid = false;
+                    self.overlay_opened = Instant::now();
                 }
                 let (old_size, _) = self.overlay_layout();
                 self.variants = variants;
@@ -808,7 +831,7 @@ impl App {
                     // shown, so the glass is there from the start.
                     let dark = self.dark;
                     let radius = self.overlay_radius as f64;
-                    let glass = crate::theme::uses_glass();
+                    let glass = self.style_choice == StyleChoice::Glass;
                     return window::run_with_handle(id, move |handle| {
                         use iced::window::raw_window_handle::RawWindowHandle;
                         if let RawWindowHandle::AppKit(appkit) = handle.as_raw() {
@@ -869,6 +892,8 @@ impl App {
                     position: window::Position::Centered,
                     level: window::Level::Normal,
                     exit_on_close_request: true,
+                    // Even in Classic, so switching to Glass shows at once.
+                    transparent: !cfg!(target_os = "macos"),
                     ..Default::default()
                 };
                 #[cfg(target_os = "linux")]
@@ -923,6 +948,20 @@ impl App {
                     eprintln!("[QuickAccent] Failed to save theme_dark: {e}");
                 }
                 self.sync_settings_appearance()
+            }
+            Message::SetStyle(style) => {
+                self.style_choice = style;
+                if let Err(e) = crate::config::set_str("style", style.as_str()) {
+                    eprintln!("[QuickAccent] Failed to save style: {e}");
+                }
+                Task::none()
+            }
+            Message::SetNeon(neon) => {
+                self.neon = neon;
+                if let Err(e) = crate::config::set_str("neon", neon.as_str()) {
+                    eprintln!("[QuickAccent] Failed to save neon: {e}");
+                }
+                Task::none()
             }
             Message::SetHoldDelay(ms) => {
                 self.hold_delay_ms = ms.round().clamp(50.0, 800.0) as u64;
@@ -1055,13 +1094,18 @@ impl App {
                 .into();
         }
 
-        let colors =
-            crate::theme::overlay_colors(self.effective_theme(), self.dark, self.overlay_opacity);
+        let colors = crate::theme::overlay_colors(
+            self.effective_theme(),
+            self.dark,
+            self.overlay_opacity,
+            self.style_choice,
+        );
         let chip = colors.chip;
         let chip_text = colors.chip_text;
         let selected = colors.selected;
         let selected_text = colors.selected_text;
         let panel = colors.panel;
+        let rim = colors.rim;
         let chip_radius = self.chip_radius;
         let overlay_radius = self.overlay_radius;
 
@@ -1069,6 +1113,7 @@ impl App {
         let grid_cell = self.grid.then(|| grid_cell_width(&self.variants));
         let cell = |i: usize, ch: &String| -> Element<Message> {
             let is_selected = i == self.selected_index;
+            let neon = is_selected && self.neon != NeonChoice::Off;
             let label = text(variant_label(ch))
                 .size(TEXT_SIZE)
                 .font(iced::Font::DEFAULT)
@@ -1077,15 +1122,9 @@ impl App {
 
             let cell = container(label).padding([8.0, CELL_PADDING]).style(
                 move |_theme: &Theme| container::Style {
-                    background: Some(iced::Background::Color(if is_selected {
-                        selected
-                    } else {
-                        chip
-                    })),
-                    border: iced::Border {
-                        radius: chip_radius.into(),
-                        ..Default::default()
-                    },
+                    // The neon chip draws its own.
+                    background: (!neon).then_some(if is_selected { selected } else { chip }.into()),
+                    border: if neon { Default::default() } else { rim.rounded(chip_radius) },
                     text_color: Some(if is_selected {
                         selected_text
                     } else {
@@ -1095,9 +1134,15 @@ impl App {
                 },
             );
 
-            match grid_cell {
-                Some(width) => cell.center_x(width).into(),
-                None => cell.into(),
+            let cell = match grid_cell {
+                Some(width) => cell.center_x(width),
+                None => cell,
+            };
+            if neon {
+                let time = self.overlay_opened.elapsed().as_secs_f32();
+                crate::neon::chip(cell, self.neon, selected, chip_radius, time)
+            } else {
+                cell.into()
             }
         };
 
@@ -1135,11 +1180,8 @@ impl App {
         .center_x(Length::Fill)
         .center_y(Length::Fill)
         .style(move |_theme: &Theme| container::Style {
-            background: panel.map(iced::Background::Color),
-            border: iced::Border {
-                radius: overlay_radius.into(),
-                ..Default::default()
-            },
+            background: Some(panel),
+            border: rim.rounded(overlay_radius),
             ..Default::default()
         })
         .into()
@@ -1178,6 +1220,28 @@ impl App {
         row(cells).spacing(CELL_SPACING).align_y(iced::Alignment::Center).into()
     }
 
+    fn settings_pick_list<'a, T: ToString + PartialEq + Clone + 'a, const N: usize>(
+        &self,
+        options: [T; N],
+        selected: T,
+        on_selected: fn(T) -> Message,
+    ) -> Element<'a, Message> {
+        let list = pick_list(options, Some(selected), on_selected).width(Length::Fill);
+        if !self.settings_glass() {
+            return list.into();
+        }
+        list.style(|theme, status| {
+            let style = pick_list::default(theme, status);
+            pick_list::Style { border: style.border.rounded(16), ..style }
+        })
+        // Over other controls, with no blur of its own: solid.
+        .menu_style(|theme| iced::overlay::menu::Style {
+            background: theme.palette().background.into(),
+            ..iced::overlay::menu::default(theme)
+        })
+        .into()
+    }
+
     fn settings_view(&self) -> Element<'_, Message> {
         let section = |title: &str, names: &'static [&'static str]| -> Element<'_, Message> {
             let rows = names.chunks(SETTINGS_COLUMNS).map(|chunk| {
@@ -1211,15 +1275,21 @@ impl App {
             vec![row_of![
                 column_of![
                     text("Light desktop").size(13),
-                    pick_list(ThemeChoice::PALETTES, Some(self.theme_light), Message::SetThemeLight)
-                        .width(Length::Fill),
+                    self.settings_pick_list(
+                        ThemeChoice::PALETTES,
+                        self.theme_light,
+                        Message::SetThemeLight,
+                    ),
                 ]
                 .spacing(4)
                 .width(Length::Fill),
                 column_of![
                     text("Dark desktop").size(13),
-                    pick_list(ThemeChoice::PALETTES, Some(self.theme_dark), Message::SetThemeDark)
-                        .width(Length::Fill),
+                    self.settings_pick_list(
+                        ThemeChoice::PALETTES,
+                        self.theme_dark,
+                        Message::SetThemeDark,
+                    ),
                 ]
                 .spacing(4)
                 .width(Length::Fill),
@@ -1231,13 +1301,27 @@ impl App {
         };
         let appearance: Element<'_, Message> = column(vec![
             text("Appearance").size(15).into(),
-            pick_list(ThemeChoice::ALL, Some(self.theme_choice), Message::SetTheme)
-                .width(Length::Fill)
-                .into(),
+            self.settings_pick_list(ThemeChoice::ALL, self.theme_choice, Message::SetTheme),
         ]
         .into_iter()
         .chain(system_palettes)
         .chain(vec![
+            row_of![
+                column_of![
+                    text("Style").size(13),
+                    self.settings_pick_list(StyleChoice::ALL, self.style_choice, Message::SetStyle),
+                ]
+                .spacing(4)
+                .width(Length::Fill),
+                column_of![
+                    text("Neon selection").size(13),
+                    self.settings_pick_list(NeonChoice::ALL, self.neon, Message::SetNeon),
+                ]
+                .spacing(4)
+                .width(Length::Fill),
+            ]
+            .spacing(12)
+            .into(),
             settings_slider(
                 "Overlay opacity",
                 format!("{:.0}%", self.overlay_opacity * 100.0),
@@ -1282,13 +1366,11 @@ impl App {
                 .size(11)
                 .into(),
             text("Activation key").size(13).into(),
-            pick_list(
+            self.settings_pick_list(
                 ActivationKey::ALL,
-                Some(self.activation_key),
+                self.activation_key,
                 Message::SetActivationKey,
-            )
-            .width(Length::Fill)
-            .into(),
+            ),
             settings_slider(
                 "Items per page",
                 if self.items_per_page == 0 {
@@ -1327,18 +1409,33 @@ impl App {
         .spacing(18)
         .padding(24);
 
+        let glass = self.settings_glass();
+        let opacity = self.overlay_opacity;
         container(scrollable(body))
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(|theme: &Theme| container::Style {
-                background: Some(iced::Background::Color(theme.palette().background)),
-                ..Default::default()
+            .style(move |theme: &Theme| {
+                let base = theme.palette().background;
+                container::Style {
+                    background: Some(if glass {
+                        crate::theme::glass_panel(base, opacity)
+                    } else {
+                        base.into()
+                    }),
+                    ..Default::default()
+                }
             })
             .into()
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
+        let neon_frames = if self.overlay_window.is_some() && self.neon != NeonChoice::Off {
+            iced::time::every(Duration::from_millis(40)).map(|_| Message::Noop)
+        } else {
+            Subscription::none()
+        };
         Subscription::batch([
+            neon_frames,
             Subscription::run(grab_subscription),
             Subscription::run(ui_subscription),
             window::close_events().map(Message::WindowClosed),
@@ -1362,11 +1459,17 @@ impl App {
     }
 
     pub fn theme(&self, _window_id: window::Id) -> Theme {
-        crate::theme::iced_theme(self.effective_theme(), self.dark)
+        let theme = crate::theme::iced_theme(self.effective_theme(), self.dark);
+        // Only the settings window draws with it; the picker has its own colors.
+        if self.settings_glass() {
+            crate::theme::glass_theme(&theme)
+        } else {
+            theme
+        }
     }
 
-    /// Window backgrounds. The picker is see-through so rounded corners and
-    /// (on macOS) glass show; the settings window paints its own background.
+    /// Window backgrounds. See-through, so rounded corners and glass show;
+    /// each view paints its own background.
     pub fn style(&self, theme: &Theme) -> iced::daemon::Appearance {
         iced::daemon::Appearance {
             background_color: Color::TRANSPARENT,

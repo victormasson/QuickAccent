@@ -1,6 +1,6 @@
-use iced::{color, Color, Theme};
+use iced::{border, color, gradient, Background, Border, Color, Theme};
 
-use crate::config::ThemeChoice;
+use crate::config::{StyleChoice, ThemeChoice};
 
 /// Official Rosé Pine palettes (https://rosepinetheme.com) — iced has no built-in.
 fn rose_pine_palette(
@@ -75,9 +75,39 @@ pub fn iced_theme(choice: ThemeChoice, dark: bool) -> Theme {
     }
 }
 
-/// Blur behind the translucent picker (macOS only).
-pub fn uses_glass() -> bool {
-    cfg!(target_os = "macos")
+/// Glass control surfaces: their fill and their rim. Tuned on the GPU
+/// renderer, whose linear blending shows white far more than the software one.
+fn glass_film(dark: bool) -> (Color, Color) {
+    if dark {
+        (Color { a: 0.05, ..Color::WHITE }, Color { a: 0.14, ..Color::WHITE })
+    } else {
+        (Color { a: 0.5, ..Color::WHITE }, Color { a: 0.18, ..Color::BLACK })
+    }
+}
+
+/// `theme` with see-through controls, to draw on glass.
+pub fn glass_theme(theme: &Theme) -> Theme {
+    Theme::custom_with_fn("Glass".into(), theme.palette(), |palette| {
+        let mut extended = iced::theme::palette::Extended::generate(palette);
+        let (fill, rim) = glass_film(extended.is_dark);
+        extended.background.base.color = fill;
+        extended.background.weak.color = fill;
+        extended.background.strong.color = rim;
+        extended.secondary.base.color = rim; // slider rails
+        extended
+    })
+}
+
+/// A pane of glass tinted with `base`, lit from above.
+pub fn glass_panel(base: Color, opacity: f32) -> Background {
+    // Thins out faster than the slider: 88% (default) shows the blur, 100% is solid.
+    let a = opacity.powi(3);
+    let lit = |delta| Color { a, ..shift(base, delta) };
+    gradient::Linear::new(std::f32::consts::PI)
+        .add_stop(0.0, lit(0.1))
+        .add_stop(0.4, lit(0.0))
+        .add_stop(1.0, lit(0.03))
+        .into()
 }
 
 pub fn is_dark(choice: ThemeChoice) -> bool {
@@ -107,26 +137,42 @@ fn linux_system_is_dark() -> bool {
 }
 
 pub struct OverlayColors {
-    pub panel: Option<Color>,
+    pub panel: Background,
+    /// Edge of the panel and the chips; give it the radius of each.
+    pub rim: Border,
     pub chip: Color,
     pub chip_text: Color,
     pub selected: Color,
     pub selected_text: Color,
 }
 
-pub fn overlay_colors(choice: ThemeChoice, dark: bool, opacity: f32) -> OverlayColors {
+pub fn overlay_colors(
+    choice: ThemeChoice,
+    dark: bool,
+    opacity: f32,
+    style: StyleChoice,
+) -> OverlayColors {
     let opacity = opacity.clamp(0.35, 1.0);
     let p = iced_theme(choice, dark).palette();
+    if style == StyleChoice::Glass {
+        let (chip, rim) = glass_film(dark);
+        return OverlayColors {
+            panel: glass_panel(p.background, opacity),
+            rim: border::color(rim).width(1),
+            chip,
+            chip_text: p.text,
+            selected: Color { a: 0.85, ..p.primary },
+            selected_text: color!(0xFFFFFF),
+        };
+    }
     let chip = if dark {
         shift(p.background, 0.08)
     } else {
         shift(p.background, -0.06)
     };
     OverlayColors {
-        panel: Some(Color {
-            a: opacity,
-            ..p.background
-        }),
+        panel: Color { a: opacity, ..p.background }.into(),
+        rim: Border::default(),
         chip,
         chip_text: p.text,
         selected: p.primary,
@@ -179,8 +225,16 @@ mod tests {
     }
 
     #[test]
-    fn glass_is_macos_only() {
-        assert_eq!(uses_glass(), cfg!(target_os = "macos"));
+    fn only_glass_has_rims_and_full_opacity_is_solid() {
+        for (style, width) in [(StyleChoice::Classic, 0.0), (StyleChoice::Glass, 1.0)] {
+            let colors = overlay_colors(ThemeChoice::Dark, true, 0.88, style);
+            assert_eq!(colors.rim.width, width);
+        }
+        let Background::Gradient(iced::Gradient::Linear(solid)) = glass_panel(Color::BLACK, 1.0)
+        else {
+            panic!("glass is a gradient");
+        };
+        assert!(solid.stops.iter().flatten().all(|stop| stop.color.a == 1.0));
     }
 
     #[test]

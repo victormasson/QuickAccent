@@ -5,6 +5,21 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Glass or classic style.** `style` in `config.toml` (*Style* in Settings)
+  draws the picker, and on Linux the settings window, as see-through panes with
+  light rims, or flat as before. Linux stays on classic unless changed; the blur
+  behind the glass comes from the desktop (Hyprland has it, GNOME does not).
+- **Neon selection.** `neon` (*Neon selection* in Settings) fills the selected
+  chip with a drifting field of pixel characters in a soft halo, in the
+  theme's accent color or in green. Off by default.
+
+### Changed
+
+- **macOS:** the picker's glass is clearer at the same `overlay_opacity`.
+  `style = "classic"` turns it off.
+
 ## [1.4.0] - 2026-11-16
 
 ### Added

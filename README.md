@@ -146,6 +146,8 @@ languages = ["French", "German", "Spanish"]
                      # rose-pine | rose-pine-moon | rose-pine-dawn
 # theme_light = "light"   # palettes used while theme = "system",
 # theme_dark = "dark"     # on a light / dark desktop (any value above but system)
+# style = "classic"   # classic | glass (default on macOS)
+# neon = "off"        # off | accent | green: effect on the selected character
 # overlay_opacity = 0.88
 # overlay_radius = 16
 # chip_radius = 8
@@ -156,6 +158,11 @@ rewritten; comments and other keys are kept). Open it from the menu-bar menu (ma
 *QuickAccent* menu (GNOME), or on any Linux desktop by launching QuickAccent
 again while it runs (the launcher entry, its *Settings* desktop action, or
 `quickaccent --settings`), or by right-clicking the picker.
+
+`style = "glass"` makes the picker and the settings window (Linux only)
+see-through. The blur behind them is the desktop's: macOS has it, Hyprland does
+when `decoration:blur` is on, and GNOME has none, so the glass there is only
+translucent. `overlay_opacity` sets how clear it is (`1.0` is solid).
 
 **Languages:** Catalan, CrimeanTatar, Croatian, Czech, Danish, Dutch, Esperanto, Estonian, Finnish, French, German, Greek, Hungarian, IPA, Iceland, Irish, Italian, Kurdish, Lithuanian, Maltese, Maori, Norwegian, Pinyin, Polish, Portuguese, ProtoIndoEuropean, Romanian, Romanization, ScottishGaelic, Serbian, Slovak, Slovenian, Spanish, Swedish, Turkish, Vietnamese, Welsh
 

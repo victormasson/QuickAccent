@@ -9,6 +9,7 @@ mod injection;
 #[cfg(target_os = "macos")]
 mod macos;
 mod mappings;
+mod neon;
 #[cfg(target_os = "linux")]
 mod portal_keysym;
 #[cfg(target_os = "linux")]

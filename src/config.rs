@@ -123,6 +123,64 @@ impl std::fmt::Display for ThemeChoice {
     }
 }
 
+/// How the windows are drawn, whatever the palette.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StyleChoice {
+    Classic,
+    Glass,
+}
+
+impl StyleChoice {
+    pub const ALL: [StyleChoice; 2] = [StyleChoice::Classic, StyleChoice::Glass];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            StyleChoice::Classic => "classic",
+            StyleChoice::Glass => "glass",
+        }
+    }
+}
+
+impl std::fmt::Display for StyleChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            StyleChoice::Classic => "Classic",
+            StyleChoice::Glass => "Glass",
+        })
+    }
+}
+
+/// Neon effect on the selected chip, by color.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NeonChoice {
+    Off,
+    /// The palette's selection color.
+    Accent,
+    Green,
+}
+
+impl NeonChoice {
+    pub const ALL: [NeonChoice; 3] = [NeonChoice::Off, NeonChoice::Accent, NeonChoice::Green];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            NeonChoice::Off => "off",
+            NeonChoice::Accent => "accent",
+            NeonChoice::Green => "green",
+        }
+    }
+}
+
+impl std::fmt::Display for NeonChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            NeonChoice::Off => "Off",
+            NeonChoice::Accent => "Theme accent",
+            NeonChoice::Green => "Nex green",
+        })
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct Config {
     #[serde(default = "default_languages")]
@@ -140,6 +198,10 @@ pub struct Config {
     pub theme_light: String,
     #[serde(default = "default_theme_dark")]
     pub theme_dark: String,
+    #[serde(default = "default_style")]
+    pub style: String,
+    #[serde(default = "default_neon")]
+    pub neon: String,
     #[serde(default = "default_items_per_page")]
     pub items_per_page: usize,
     #[serde(default = "default_show_unicode_description")]
@@ -174,6 +236,15 @@ fn default_theme_light() -> String {
 
 fn default_theme_dark() -> String {
     "dark".to_string()
+}
+
+/// The picker has always been on Liquid Glass on macOS, and flat on Linux.
+fn default_style() -> String {
+    if cfg!(target_os = "macos") { "glass" } else { "classic" }.to_string()
+}
+
+fn default_neon() -> String {
+    "off".to_string()
 }
 
 fn default_input_time_ms() -> u64 {
@@ -227,6 +298,21 @@ impl Config {
             .filter(|c| *c != ThemeChoice::System)
             .unwrap_or(ThemeChoice::Dark)
     }
+
+    pub fn style_parsed(&self) -> StyleChoice {
+        match self.style.to_ascii_lowercase().as_str() {
+            "glass" => StyleChoice::Glass,
+            _ => StyleChoice::Classic,
+        }
+    }
+
+    pub fn neon_parsed(&self) -> NeonChoice {
+        match self.neon.to_ascii_lowercase().as_str() {
+            "accent" => NeonChoice::Accent,
+            "green" => NeonChoice::Green,
+            _ => NeonChoice::Off,
+        }
+    }
 }
 
 fn parse_theme(value: &str) -> Option<ThemeChoice> {
@@ -244,6 +330,8 @@ impl Default for Config {
             theme: default_theme(),
             theme_light: default_theme_light(),
             theme_dark: default_theme_dark(),
+            style: default_style(),
+            neon: default_neon(),
             items_per_page: default_items_per_page(),
             show_unicode_description: default_show_unicode_description(),
             overlay_opacity: default_overlay_opacity(),
@@ -336,6 +424,14 @@ languages = ["French"]
 # theme_light = "light"
 # theme_dark = "dark"
 
+# Window style: "classic" (flat) or "glass" (see-through, light rims). The blur
+# behind the glass is drawn by the desktop: macOS and Hyprland do, GNOME does not.
+# Default: "glass" on macOS, "classic" on Linux
+# style = "classic"
+
+# Neon effect on the selected character: "off", "accent" (theme color) or "green".
+# neon = "off"
+
 # Picker overlay (GNOME-style rounded translucent panel), both Linux and macOS.
 # overlay_opacity = 0.88    # 0.35–1.0
 # overlay_radius = 16       # corner radius in px
@@ -391,6 +487,10 @@ pub fn set_theme_dark(theme: ThemeChoice) -> std::io::Result<()> {
 
 pub fn set_activation_key(key: ActivationKey) -> std::io::Result<()> {
     set_value("activation_key", &format!("{:?}", key.as_str()))
+}
+
+pub fn set_str(key: &str, value: &str) -> std::io::Result<()> {
+    set_value(key, &format!("{value:?}"))
 }
 
 pub fn set_u64(key: &str, value: u64) -> std::io::Result<()> {
@@ -613,6 +713,26 @@ mod tests {
                 choice
             );
         }
+    }
+
+    #[test]
+    fn style_and_neon_parse_and_default() {
+        let d = parse_config_str("").unwrap();
+        let expected = if cfg!(target_os = "macos") { StyleChoice::Glass } else { StyleChoice::Classic };
+        assert_eq!(d.style_parsed(), expected);
+        assert_eq!(d.neon_parsed(), NeonChoice::Off);
+        for style in StyleChoice::ALL {
+            let out = replace_assignment("", "style", &format!("{:?}", style.as_str()));
+            assert_eq!(parse_config_str(&out).unwrap().style_parsed(), style);
+        }
+        for neon in NeonChoice::ALL {
+            let out = replace_assignment("", "neon", &format!("{:?}", neon.as_str()));
+            assert_eq!(parse_config_str(&out).unwrap().neon_parsed(), neon);
+        }
+        // Garbage must not discard the rest of the file.
+        let c = parse_config_str("style = \"?\"\nneon = \"?\"\nchip_radius = 4\n").unwrap();
+        assert_eq!((c.style_parsed(), c.neon_parsed()), (StyleChoice::Classic, NeonChoice::Off));
+        assert_eq!(c.chip_radius, 4.0);
     }
 
     #[test]
