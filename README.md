@@ -19,7 +19,7 @@ Hold a letter → Space → pick an accent → release to insert.
 ## How it works
 
 <p align="center">
-  <img src="assets/demo.gif" width="680" alt="Demo: “He ho!” is typed in a text field, the e is deleted, then E is held while Space, Space and Left arrow move through the picker; releasing E inserts é, giving “Hé ho!”. The same is done with Shift, C and Space to turn “Ca va bien!” into “Ça va bien!”.">
+  <img src="assets/demo.gif" width="680" alt="Demo: “Hé ho!” is typed with every key shown: H, then e held while Space opens the picker on é, Space moves to è and Left arrow goes back to é; releasing e inserts it, then Space, h, o, !. Next, “Ca va bien!” is corrected to “Ça va bien!” with Shift and C held, then Space.">
 </p>
 
 1. Hold a letter (e.g. `e`) — like on macOS, the letter is held back, nothing
