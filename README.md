@@ -11,6 +11,11 @@ Cross-platform accent picker for Linux and macOS, inspired by [PowerAccent](http
 
 Hold a letter → Space → pick an accent → release to insert.
 
+<p align="center">
+  <img src="assets/picker-glass-neon.png" width="680" alt="The picker for the letter e, showing é è ê ë ē ė with è selected, in the glass style with the green neon selection">
+</p>
+<p align="center"><sub><code>style = "glass"</code> and <code>neon = "green"</code>, see <a href="#config">Config</a></sub></p>
+
 ## How it works
 
 1. Hold a letter (e.g. `e`) — like on macOS, the letter is held back, nothing
