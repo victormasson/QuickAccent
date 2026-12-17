@@ -16,6 +16,6 @@ pkgbase = quickaccent-bin
 	provides = quickaccent
 	conflicts = quickaccent
 	source = quickaccent-1.5.0.tar.gz::https://github.com/victormasson/QuickAccent/releases/download/v1.5.0/quickaccent-linux-x86_64.tar.gz
-	sha256sums = UPDATE-WITH-updpkgsums-AFTER-TAGGING
+	sha256sums = 98ecb928ec42774fd0a747cf35b7bc439629d8b5af191e34d6d14e05b41998aa
 
 pkgname = quickaccent-bin

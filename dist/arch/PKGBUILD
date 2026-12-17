@@ -17,7 +17,7 @@ conflicts=("$_pkgname")
 install="$_pkgname.install"
 source=("$_pkgname-$pkgver.tar.gz::$url/releases/download/v$pkgver/quickaccent-linux-x86_64.tar.gz")
 # Refresh after tagging: `updpkgsums` (pacman-contrib). Must match SHA256SUMS on the release.
-sha256sums=('UPDATE-WITH-updpkgsums-AFTER-TAGGING')
+sha256sums=('98ecb928ec42774fd0a747cf35b7bc439629d8b5af191e34d6d14e05b41998aa')
 
 package() {
   cd "$srcdir/quickaccent-linux-x86_64"
